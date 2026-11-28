@@ -4,8 +4,8 @@ Licence manager/tracker on Supabase. Three layers: app owner (`super_admin`) →
 Read `docs/adl/ADL-033-supabase-phase1-licence-recording.md` first, then `README.md`.
 
 ## Where things are
-- `supabase/migrations/` — DB (apply in order, A→H). `supabase/tests/foundation.sql` — SQL test suite (ends with `raise exception 'ALL TESTS PASSED (n checks)'`, i.e. it rolls back on purpose).
-- `supabase/functions/{register,claim-profile,enrol-user}` — Deno Edge Functions (verify_jwt on, Google/OAuth only via JWT `amr`).
+- `supabase/migrations/` — DB (apply in order, A→J). `supabase/tests/foundation.sql` — SQL test suite (ends with `raise exception 'ALL TESTS PASSED (n checks)'`, i.e. it rolls back on purpose).
+- `supabase/functions/{register,claim-profile,enrol-user}` — Deno Edge Functions (verify_jwt on, Google/OAuth only via JWT `amr`). `record-payment` is the exception: verify_jwt off, authenticates by API key. Tests: `supabase/tests/foundation.sql` and `payments.sql`.
 - `admin-dashboard/` — Vite + React 18 + TS dashboard, hash routing, IST dates. Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (publishable key only).
 - Supabase project ref: `qeiqtmxrjcweiysunkww`. Hosted on Vercel project `licence-desk` (root dir `licence-platform/admin-dashboard`). Branch: `supabase-licence-platform`.
 
@@ -27,11 +27,11 @@ Read `docs/adl/ADL-033-supabase-phase1-licence-recording.md` first, then `README
 - One business has at most ONE active licence (unique partial index `licences_one_active_per_business`). `cmd_create_licence` supersedes the current active one (status `revoked`, audited). Do not insert a second active licence.
 - Access is derived, never stored: `access_state` = full | read_only | blocked + reason. Owner locked => whole business locked only. Admin can hold any licence.
 - Holds/rollover: held days are added back to expiry (partial days round up, Asia/Kolkata). Uses `range_agg` for merged hold intervals. (Interpretation not yet confirmed by the product owner.)
-- Payments come via API only; this app just records them. (Phase 2, not built.)
+- Payments come via API only; this app just records them and applies the paid period to the licence (Phase 2, built: Edge Function `record-payment` with per-app API keys, `app_record_payment`, append-only ledger with reversal rows; see `docs/payments-api.md`). Ledger rows are never edited or deleted. `event_log.outcome` must be one of succeeded|failed|blocked|denied|info.
 - Google-only sign-in. Lock-down of non-Google logins is pending until real Google sign-in is confirmed.
 
 ## Status
-Phase 1 done (DB, holds/rollover, commands, Edge Functions, tests, dashboard). Pending: Supabase Auth Site URL/Redirect URLs + Google provider, payments API ledger (Phase 2), licence-check API (Phase 3), audit retention policy, consider making the repo private.
+Phase 1 done (DB, holds/rollover, commands, Edge Functions, tests, dashboard). Pending: Supabase Auth Site URL/Redirect URLs + Google provider, payments dashboard screens (API clients, payment list, reverse), licence-check API (Phase 3), audit retention policy, consider making the repo private.
 
 ## Working style
 - Check advisors after DB changes (`get_advisors` security + performance).
