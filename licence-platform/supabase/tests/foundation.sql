@@ -219,5 +219,17 @@ begin
   perform public.app_log_event('register.attempt', 'blocked', 'rate_limited');
   assert (select count(*) from public.event_log where event = 'register.attempt' and reason = 'rate_limited') >= 1, 'service events recorded'; n := n + 1;
 
+  -- 13. one active licence per business: a new licence supersedes the current one
+  r := pg_temp.as_user(admin_id, format($$select public.cmd_create_licence(%L, 'paid', %L, %L)$$, bid, today, today + 365));
+  assert r is null, 'paid licence failed: '||coalesce(r,''); n := n + 1;
+  assert (select count(*) from public.licences where business_id = bid and status = 'active' and deleted_at is null) = 1, 'exactly one active licence'; n := n + 1;
+  assert (select status from public.licences where id = lid) = 'revoked', 'old licence superseded'; n := n + 1;
+  assert (select count(*) from public.audit_log where table_name = 'licences' and row_id = lid and reason = 'Superseded by a new paid licence') >= 1, 'supersede is audited'; n := n + 1;
+  assert private.access_state(o_id, bid)->>'mode' = 'full', 'business still usable after supersede'; n := n + 1;
+  begin
+    insert into public.licences (business_id, plan, start_date, expiry_date, status) values (bid, 'paid', today, today + 5, 'active');
+    assert false, 'second active licence must be rejected';
+  exception when unique_violation then n := n + 1; end;
+
   raise exception 'ALL TESTS PASSED (% checks)', n;
 end $t$;

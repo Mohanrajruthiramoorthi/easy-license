@@ -4,7 +4,7 @@ Licence manager/tracker on Supabase. Three layers: app owner (`super_admin`) →
 Read `docs/adl/ADL-033-supabase-phase1-licence-recording.md` first, then `README.md`.
 
 ## Where things are
-- `supabase/migrations/` — DB (apply in order, A→E). `supabase/tests/foundation.sql` — SQL test suite (ends with `raise exception 'ALL TESTS PASSED (n checks)'`, i.e. it rolls back on purpose).
+- `supabase/migrations/` — DB (apply in order, A→G). `supabase/tests/foundation.sql` — SQL test suite (ends with `raise exception 'ALL TESTS PASSED (n checks)'`, i.e. it rolls back on purpose).
 - `supabase/functions/{register,claim-profile,enrol-user}` — Deno Edge Functions (verify_jwt on, Google/OAuth only via JWT `amr`).
 - `admin-dashboard/` — Vite + React 18 + TS dashboard, hash routing, IST dates. Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (publishable key only).
 - Supabase project ref: `qeiqtmxrjcweiysunkww`. Hosted on Vercel project `licence-desk` (root dir `licence-platform/admin-dashboard`). Branch: `supabase-licence-platform`.
@@ -24,6 +24,7 @@ Read `docs/adl/ADL-033-supabase-phase1-licence-recording.md` first, then `README
 - Writes only via functions: `cmd_*` (authenticated, role checked inside) for the dashboard; `app_*` (service_role only) for Edge Functions. Tables are read-only to clients via RLS. After adding functions run `select private.lock_api_functions();`.
 - Security-definer functions use `set search_path = ''` and fully qualified names.
 - Audit context uses GUCs: `app.actor_id/actor_type/source/request_id/ip/reason/client_id`, `app.break_glass`.
+- One business has at most ONE active licence (unique partial index `licences_one_active_per_business`). `cmd_create_licence` supersedes the current active one (status `revoked`, audited). Do not insert a second active licence.
 - Access is derived, never stored: `access_state` = full | read_only | blocked + reason. Owner locked => whole business locked only. Admin can hold any licence.
 - Holds/rollover: held days are added back to expiry (partial days round up, Asia/Kolkata). Uses `range_agg` for merged hold intervals. (Interpretation not yet confirmed by the product owner.)
 - Payments come via API only; this app just records them. (Phase 2, not built.)
