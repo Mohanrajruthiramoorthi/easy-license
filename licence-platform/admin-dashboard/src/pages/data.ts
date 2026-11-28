@@ -1,20 +1,22 @@
 import { createContext, useContext } from 'react';
-import { Business, Hold, HoldTarget, Invite, LicenceRow, Membership, Payment, Profile, Tone, isOpenHold, must, supabase, useLoad } from '../lib';
+import { ApiClient, Business, Hold, HoldTarget, Invite, LicenceRow, Membership, Payment, Profile, Tone, isOpenHold, must, supabase, useLoad } from '../lib';
 
-export interface Data { businesses: Business[]; users: Profile[]; memberships: Membership[]; licences: LicenceRow[]; payments: Payment[]; invites: Invite[]; holds: Hold[] }
+export interface Data { businesses: Business[]; users: Profile[]; memberships: Membership[]; licences: LicenceRow[]; payments: Payment[]; apiClients: ApiClient[]; invites: Invite[]; holds: Hold[] }
 
 export function useData() {
   return useLoad<Data>(async () => {
-    const [businesses, users, memberships, licences, payments, invites, holds] = await Promise.all([
+    const [businesses, users, memberships, licences, payments, apiClients, invites, holds] = await Promise.all([
       must<Business[]>(supabase.from('businesses').select('*').order('created_at', { ascending: false })),
       must<Profile[]>(supabase.from('users').select('*').order('created_at', { ascending: false })),
       must<Membership[]>(supabase.from('memberships').select('*').order('created_at', { ascending: false })),
       must<LicenceRow[]>(supabase.from('licence_overview').select('*').order('effective_expiry_date', { ascending: false })),
       must<Payment[]>(supabase.from('payments').select('*').order('paid_on', { ascending: false })),
+      // only the app owner can read these rows; the key hash column is never readable, so name the columns
+      must<ApiClient[]>(supabase.from('api_clients').select('id,name,key_prefix,status,created_at,created_by').order('created_at', { ascending: false })),
       must<Invite[]>(supabase.from('invites').select('*').is('claimed_at', null).order('created_at', { ascending: false })),
       must<Hold[]>(supabase.from('holds').select('*').order('placed_at', { ascending: false })),
     ]);
-    return { businesses, users, memberships, licences, payments, invites, holds };
+    return { businesses, users, memberships, licences, payments, apiClients, invites, holds };
   });
 }
 

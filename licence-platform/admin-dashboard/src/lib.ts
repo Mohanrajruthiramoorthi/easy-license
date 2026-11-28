@@ -35,7 +35,13 @@ export interface LicenceRow {
   created_at: string; deleted_at: string | null; valid_until: string | null; effective_expiry_date: string; paused_days: number; is_held: boolean;
   state: 'active' | 'expired' | 'held' | 'revoked' | 'pending' | 'deleted';
 }
-export interface Payment { id: string; business_id: string; paid_on: string; amount: number; status: 'paid' | 'failed' | 'refunded'; created_at: string; deleted_at: string | null }
+export interface Payment {
+  id: string; business_id: string; paid_on: string; amount: number; status: 'paid' | 'failed' | 'refunded'; created_at: string; deleted_at: string | null;
+  kind: 'payment' | 'reversal'; client_id: string | null; provider: string | null; external_id: string | null; method: string | null; currency: string;
+  period_months: number | null; licence_id: string | null; reversal_of: string | null; note: string | null;
+}
+/** A calling app that may record payments through the API. The key itself is never stored or readable; only its first characters. */
+export interface ApiClient { id: string; name: string; key_prefix: string; status: 'active' | 'inactive'; created_at: string; created_by: string | null }
 export interface Invite { id: string; business_id: string; email: string; name: string; phone: string | null; role: 'business_owner' | 'user'; created_at: string; claimed_at: string | null; deleted_at: string | null }
 export type HoldTarget = 'licence' | 'business' | 'user' | 'membership';
 export interface Hold {

@@ -94,19 +94,30 @@ export function PaymentsPage({ d, reload }: { d: Data; reload: () => void }) {
   const act = useActions(reload);
   const rows = vis(d.payments, show).filter((p) => biz === 'all' || p.business_id === biz);
   const live = rows.filter((p) => !p.deleted_at);
-  const total = live.filter((p) => p.status === 'paid').reduce((s, p) => s + Number(p.amount), 0) - live.filter((p) => p.status === 'refunded').reduce((s, p) => s + Number(p.amount), 0);
+  const reversed = new Set(d.payments.filter((p) => p.kind === 'reversal' && !p.deleted_at).map((p) => p.reversal_of));
+  const total = live.filter((p) => p.kind === 'payment').reduce((s, p) => s + Number(p.amount), 0) - live.filter((p) => p.kind === 'reversal').reduce((s, p) => s + Number(p.amount), 0);
+  const appName = (id: string | null) => d.apiClients.find((c) => c.id === id)?.name;
   return (
     <>
-      <PageHead title="Payments" sub="Recorded by each customer's own app through the API. Licence Desk only keeps the record; it does not take or process payments." />
+      <PageHead title="Payments" sub="Reported by each customer's own app through the API. Licence Desk only keeps the record; it does not take or process payments. Entries are never edited: a mistake is fixed with a reversal." />
       <section className="panel">
         <div className="toolbar"><select id="pFilter" aria-label="Business" value={biz} onChange={(e) => setBiz(e.target.value)}><option value="all">All businesses</option>{d.businesses.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
           <span className="num" style={{ alignSelf: 'center', marginLeft: 'auto' }}>Net recorded {fmtMoney(total)}</span></div>
         {rows.length === 0 ? <Empty title="No payments yet" hint="They appear here when a customer's app reports them." /> : (
-          <div className="tablewrap"><table><thead><tr><th>Business</th><th>Paid on</th><th>Status</th><th className="right">Amount</th><th></th></tr></thead><tbody>
-            {rows.map((p) => <tr key={p.id}><td>{nameOf(d, p.business_id)}</td><td className="num">{fmtDate(p.paid_on)}</td>
-              <td>{p.deleted_at ? <Badge tone="muted">deleted</Badge> : <Badge tone={p.status === 'paid' ? 'ok' : p.status === 'failed' ? 'bad' : 'warn'}>{p.status}</Badge>}</td>
-              <td className="right num">{fmtMoney(Number(p.amount))}</td>
-              <td className="right">{p.deleted_at ? <button className="btn ghost small" onClick={() => act.restore('payment', p.id, 'payment')}>Restore</button> : <button className="btn ghost small" onClick={() => act.remove('payment', p.id, 'payment record')}>Delete</button>}</td></tr>)}
+          <div className="tablewrap"><table><thead><tr><th>Business</th><th>Paid on</th><th>Reference</th><th>Period</th><th>Status</th><th className="right">Amount</th><th></th></tr></thead><tbody>
+            {rows.map((p) => {
+              const isRev = p.kind === 'reversal';
+              const what = `${nameOf(d, p.business_id)} payment of ${fmtMoney(Number(p.amount))}`;
+              return (
+                <tr key={p.id}><td>{nameOf(d, p.business_id)}</td><td className="num">{fmtDate(p.paid_on)}</td>
+                  <td>{p.provider ? <>{p.provider}<span className="sub">{p.external_id}{p.method ? ` \u00b7 ${p.method}` : ''}{appName(p.client_id) ? ` \u00b7 via ${appName(p.client_id)}` : ''}</span></> : '-'}{isRev && p.note && <span className="sub">{p.note}</span>}</td>
+                  <td className="num">{p.period_months ? `${p.period_months} month${p.period_months === 1 ? '' : 's'}` : '-'}</td>
+                  <td>{p.deleted_at ? <Badge tone="muted">deleted</Badge> : isRev ? <Badge tone="warn">reversal</Badge> : reversed.has(p.id) ? <Badge tone="muted">reversed</Badge> : <Badge tone={p.status === 'paid' ? 'ok' : p.status === 'failed' ? 'bad' : 'warn'}>{p.status}</Badge>}</td>
+                  <td className="right num">{isRev ? '-' : ''}{fmtMoney(Number(p.amount))}</td>
+                  <td className="right">{p.deleted_at ? <button className="btn ghost small" onClick={() => act.restore('payment', p.id, 'payment')}>Restore</button>
+                    : (!isRev && p.status === 'paid' && !reversed.has(p.id)) && <button className="btn ghost small" onClick={() => act.reversePayment(p.id, what)}>Reverse</button>}</td></tr>
+              );
+            })}
           </tbody></table></div>
         )}
       </section>

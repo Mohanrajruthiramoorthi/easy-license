@@ -189,6 +189,38 @@ export function useActions(reload: () => void) {
   const setStatus = (userId: string, status: 'active' | 'inactive', name: string) => setAsk({ title: `${status === 'active' ? 'Activate' : 'Deactivate'} ${name} everywhere`, confirm: status === 'active' ? 'Activate' : 'Deactivate', hint: 'This applies to every business the person belongs to.', ok: status === 'active' ? 'Person activated' : 'Person deactivated', run: (r) => cmd('cmd_set_user_status', { p_user: userId, p_status: status, p_reason: r }) });
   const cancelInvite = (id: string, email: string) => setAsk({ title: `Cancel invite for ${email}`, confirm: 'Cancel invite', ok: 'Invite cancelled', run: (r) => cmd('cmd_cancel_invite', { p_invite: id, p_reason: r }) });
   const revoke = (id: string) => setAsk({ title: 'Revoke licence', confirm: 'Revoke', hint: 'A revoked licence cannot be reactivated. Add a new licence instead.', ok: 'Licence revoked', run: (r) => cmd('cmd_revoke_licence', { p_licence: id, p_reason: r }) });
-  return { node, placeHold: setHold, remove, restore, release, setStatus, removeMember, setMemberStatus, cancelInvite, revoke };
+  const reversePayment = (id: string, what: string) => setAsk({ title: `Reverse ${what}`, confirm: 'Reverse payment', hint: 'Adds a reversal entry; the original payment stays on record. The licence is not changed. Revoke or adjust it separately if needed.', ok: 'Payment reversed', run: (r) => cmd('cmd_reverse_payment', { p_payment: id, p_reason: r }) });
+  const setClientStatus = (id: string, status: 'active' | 'inactive', name: string) => setAsk({ title: `${status === 'active' ? 'Reactivate' : 'Deactivate'} ${name}`, confirm: status === 'active' ? 'Reactivate' : 'Deactivate', hint: status === 'active' ? 'The app can record payments again with its existing key.' : 'The key stops working straight away. Payments already recorded stay as they are.', ok: status === 'active' ? 'App reactivated' : 'App deactivated', run: (r) => cmd('cmd_set_api_client_status', { p_client: id, p_status: status, p_reason: r }) });
+  return { node, placeHold: setHold, remove, restore, release, setStatus, removeMember, setMemberStatus, cancelInvite, revoke, reversePayment, setClientStatus };
 }
 
+
+/** Creates an API client. The key is shown once, here, and cannot be shown again. */
+export function ApiKeyModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [name, setName] = useState('');
+  const [key, setKey] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  if (key) {
+    return (
+      <Modal title="Your new API key" onClose={onDone}>
+        <p className="hint">Copy this key now and put it in the app that will report payments. It is not stored anywhere and cannot be shown again. If it is lost, create a new app and deactivate this one.</p>
+        <p><code id="newApiKey" className="keybox">{key}</code></p>
+        <div className="actions">
+          <button className="btn ghost" onClick={async () => { try { await navigator.clipboard.writeText(key); setCopied(true); } catch { setCopied(false); toast('Copy failed. Select the key and copy it by hand.'); } }}>{copied ? 'Copied' : 'Copy key'}</button>
+          <button className="btn" onClick={onDone}>I have saved it</button>
+        </div>
+      </Modal>
+    );
+  }
+  return (
+    <Modal title="Add an app" onClose={onClose}>
+      <Form submitLabel="Create key" onCancel={onClose} onSubmit={async () => {
+        if (name.trim().length < 2) throw new Error('Enter a name for the app, for example "Billing app".');
+        const r = await cmd<{ api_key: string }>('cmd_create_api_client', { p_name: name.trim() });
+        setKey(r.api_key);
+      }}>
+        <Field label="App name" full><input id="apiName" value={name} onChange={(e) => setName(e.target.value)} placeholder="Billing app" autoFocus /></Field>
+      </Form>
+    </Modal>
+  );
+}
