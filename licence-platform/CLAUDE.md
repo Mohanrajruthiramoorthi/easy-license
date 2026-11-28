@@ -4,7 +4,7 @@ Licence manager/tracker on Supabase. Three layers: app owner (`super_admin`) →
 Read `docs/adl/ADL-033-supabase-phase1-licence-recording.md` first, then `README.md`.
 
 ## Where things are
-- `supabase/migrations/` — DB (apply in order, A→G). `supabase/tests/foundation.sql` — SQL test suite (ends with `raise exception 'ALL TESTS PASSED (n checks)'`, i.e. it rolls back on purpose).
+- `supabase/migrations/` — DB (apply in order, A→H). `supabase/tests/foundation.sql` — SQL test suite (ends with `raise exception 'ALL TESTS PASSED (n checks)'`, i.e. it rolls back on purpose).
 - `supabase/functions/{register,claim-profile,enrol-user}` — Deno Edge Functions (verify_jwt on, Google/OAuth only via JWT `amr`).
 - `admin-dashboard/` — Vite + React 18 + TS dashboard, hash routing, IST dates. Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (publishable key only).
 - Supabase project ref: `qeiqtmxrjcweiysunkww`. Hosted on Vercel project `licence-desk` (root dir `licence-platform/admin-dashboard`). Branch: `supabase-licence-platform`.
