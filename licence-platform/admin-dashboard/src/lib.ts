@@ -19,7 +19,12 @@ export interface Business {
   legal_name: string | null; business_type: string | null; email: string | null; phone: string | null;
   address_line: string | null; city: string | null; state: string | null; pincode: string | null; country: string;
   website: string | null; gstin: string | null; registration_no: string | null;
+  edition: Edition;
 }
+/** Which app the business is licensed for: offline = mobile app, online = web app. */
+export type Edition = 'offline' | 'online' | 'both';
+export const EDITIONS: [Edition, string][] = [['offline', 'Offline (mobile app)'], ['online', 'Online (web app)'], ['both', 'Both']];
+export const editionLabel = (e: Edition | null | undefined) => EDITIONS.find(([k]) => k === e)?.[1] ?? 'Offline (mobile app)';
 export const BUSINESS_TYPES: [string, string][] = [['proprietorship', 'Proprietorship'], ['partnership', 'Partnership'], ['llp', 'LLP'], ['company', 'Company'], ['trust', 'Trust'], ['other', 'Other']];
 export const fmtBizNo = (n: number) => `#${n}`;
 /** 9840011223, 09840011223, 919840011223 and +919840011223 all become +919840011223. */

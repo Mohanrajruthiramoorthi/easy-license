@@ -95,9 +95,16 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Enter a valid phone number, for example 9840011223 or +919840011223" }, 400);
     }
 
+    // Which app the business is for: "online" (web app) or "offline" (mobile app, the default for older callers)
+    const edition = body.edition === undefined || body.edition === null || body.edition === "" ? "offline" : String(body.edition);
+    if (!["offline", "online"].includes(edition)) {
+      await log("register.attempt", "failed", "invalid_edition", user.id);
+      return json({ error: "Edition must be offline or online" }, 400);
+    }
+
     const { data, error } = await admin.rpc("app_register_business", {
       p_user_id: user.id, p_name: name, p_email: email, p_phone: phone, p_business_name: businessName,
-      p_trial_days: TRIAL_DAYS, p_ip: ip, p_request_id: request_id, p_user_agent: ua,
+      p_trial_days: TRIAL_DAYS, p_ip: ip, p_request_id: request_id, p_user_agent: ua, p_edition: edition,
     });
     if (error) throw error;
     if (!data.ok) return json({ error: data.message, code: data.code }, STATUS[data.code] ?? 400);

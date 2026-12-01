@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { BUSINESS_TYPES, Business, HOLD_REASONS, HoldTarget, addDays, cmd, errText, normalisePhone, supabase, today } from '../lib';
+import { BUSINESS_TYPES, Business, EDITIONS, Edition, HOLD_REASONS, HoldTarget, addDays, cmd, errText, normalisePhone, supabase, today } from '../lib';
 import { Field, Form, Modal, toast } from '../ui';
 
 export function AddBusinessModal({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
-  const [f, setF] = useState({ name: '', ownerName: '', ownerEmail: '', ownerPhone: '' });
+  const [f, setF] = useState({ name: '', ownerName: '', ownerEmail: '', ownerPhone: '', edition: 'offline' as Edition });
   const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
   return (
     <Modal title="Add business" onClose={onClose}>
@@ -13,13 +13,18 @@ export function AddBusinessModal({ onClose, onDone }: { onClose: () => void; onD
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('Enter the owner\'s Google email.');
         const phone = f.ownerPhone.trim() ? normalisePhone(f.ownerPhone) : null;
         if (f.ownerPhone.trim() && !phone) throw new Error('Enter a valid phone number, for example 9840011223.');
-        const r = await cmd<{ business_id: string; owner_added?: boolean }>('cmd_create_business', { p_name: f.name.trim(), p_owner_email: email, p_owner_name: f.ownerName.trim() || null, p_owner_phone: phone });
+        const r = await cmd<{ business_id: string; owner_added?: boolean }>('cmd_create_business', { p_name: f.name.trim(), p_owner_email: email, p_owner_name: f.ownerName.trim() || null, p_owner_phone: phone, p_profile: { edition: f.edition } });
         toast(r.owner_added ? 'Business added. The owner already has a login and can see it now.' : 'Business added. The owner joins by signing in with Google.'); onDone(r.business_id);
       }}>
         <Field label="Business name"><input id="bizName" value={f.name} onChange={(e) => set('name', e.target.value)} autoFocus /></Field>
         <Field label="Owner name"><input id="bizOwnerName" value={f.ownerName} onChange={(e) => set('ownerName', e.target.value)} /></Field>
         <Field label="Owner Google email (can be someone who already uses another business)"><input id="bizOwnerEmail" type="email" value={f.ownerEmail} onChange={(e) => set('ownerEmail', e.target.value)} /></Field>
         <Field label="Owner phone (optional)"><input id="bizOwnerPhone" type="tel" value={f.ownerPhone} onChange={(e) => set('ownerPhone', e.target.value)} /></Field>
+        <Field label="Edition">
+          <select id="bizEdition" value={f.edition} onChange={(e) => set('edition', e.target.value)}>
+            {EDITIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+        </Field>
       </Form>
     </Modal>
   );
@@ -73,12 +78,12 @@ export function AddLicenceModal({ businessId, onClose, onDone }: { businessId: s
   );
 }
 
-export function EditBusinessModal({ business, onClose, onDone }: { business: Business; onClose: () => void; onDone: () => void }) {
+export function EditBusinessModal({ business, isAdmin = false, onClose, onDone }: { business: Business; isAdmin?: boolean; onClose: () => void; onDone: () => void }) {
   const b = business;
   const [f, setF] = useState({
     name: b.name, legal_name: b.legal_name ?? '', business_type: b.business_type ?? '', email: b.email ?? '', phone: b.phone ?? '',
     address_line: b.address_line ?? '', city: b.city ?? '', state: b.state ?? '', pincode: b.pincode ?? '', country: b.country || 'IN',
-    website: b.website ?? '', gstin: b.gstin ?? '', registration_no: b.registration_no ?? '',
+    website: b.website ?? '', gstin: b.gstin ?? '', registration_no: b.registration_no ?? '', edition: (b.edition || 'offline') as Edition,
   });
   const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
   const blank = (v: string) => (v.trim() === '' ? null : v.trim());
@@ -98,12 +103,20 @@ export function EditBusinessModal({ business, onClose, onDone }: { business: Bus
           name: f.name.trim(), legal_name: blank(f.legal_name), business_type: blank(f.business_type), email: blank(f.email.toLowerCase()), phone,
           address_line: blank(f.address_line), city: blank(f.city), state: blank(f.state), pincode: blank(f.pincode), country,
           website: blank(f.website), gstin: gstin || null, registration_no: blank(f.registration_no),
+          ...(isAdmin ? { edition: f.edition } : {}),
         };
         try { await cmd('cmd_update_business', { p_business_id: b.id, p_patch: patch }); }
         catch (e) { const m = (e as Error).message; throw new Error(m.includes('businesses_gstin') ? 'This GSTIN is already registered with another business.' : m); }
         toast('Profile saved'); onDone();
       }}>
         <Field label="Business name" full><input id="bName" value={f.name} onChange={(e) => set('name', e.target.value)} autoFocus /></Field>
+        {isAdmin && (
+          <Field label="Edition (which app this business may use)" full>
+            <select id="bEdition" value={f.edition} onChange={(e) => set('edition', e.target.value)}>
+              {EDITIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </Field>
+        )}
         <Field label="Legal name (optional)"><input id="bLegal" value={f.legal_name} onChange={(e) => set('legal_name', e.target.value)} /></Field>
         <Field label="Business type (optional)">
           <select id="bType" value={f.business_type} onChange={(e) => set('business_type', e.target.value)}>

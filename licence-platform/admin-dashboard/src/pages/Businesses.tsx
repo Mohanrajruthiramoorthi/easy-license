@@ -3,7 +3,7 @@ import { Badge, Empty, PageHead } from '../ui';
 import { Data, accountState, openHoldsFor, useShowDeleted, userName, vis } from './data';
 import { AddBusinessModal, AddLicenceModal, EditBusinessModal, EnrolModal, useActions } from './modals';
 import { Timeline } from './Activity';
-import { BUSINESS_TYPES, Business, Hold, fmtBizNo, fmtDate, fmtDateTime, fmtMoney, isOpenHold, latestLicence, licenceBadge, reasonLabel } from '../lib';
+import { BUSINESS_TYPES, Business, Hold, editionLabel, fmtBizNo, fmtDate, fmtDateTime, fmtMoney, isOpenHold, latestLicence, licenceBadge, reasonLabel } from '../lib';
 
 export function Businesses({ d, go, reload }: { d: Data; go: (h: string) => void; reload: () => void }) {
   const [adding, setAdding] = useState(false);
@@ -17,7 +17,7 @@ export function Businesses({ d, go, reload }: { d: Data; go: (h: string) => void
       <section className="panel">
         <div className="toolbar"><input id="bizSearch" placeholder="Search by name or number" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search businesses" /></div>
         {rows.length === 0 ? <Empty title={d.businesses.length ? 'No match' : 'No businesses yet'} hint={d.businesses.length ? 'Try a different name.' : 'Add one, or wait for a registration.'} /> : (
-          <div className="tablewrap"><table><thead><tr><th>No.</th><th>Business</th><th>Owner</th><th>Licence</th><th>Ends</th><th className="right">Users</th><th>Account</th></tr></thead><tbody>
+          <div className="tablewrap"><table><thead><tr><th>No.</th><th>Business</th><th>Edition</th><th>Owner</th><th>Licence</th><th>Ends</th><th className="right">Users</th><th>Account</th></tr></thead><tbody>
             {rows.map((b) => {
               const l = latestLicence(d.licences, b.id); const s = licenceBadge(l); const acc = accountState(d, b);
               const owner = d.users.find((u) => u.id === b.owner_id);
@@ -25,6 +25,7 @@ export function Businesses({ d, go, reload }: { d: Data; go: (h: string) => void
                 <tr key={b.id} className="click" onClick={() => go(`business-${b.id}`)}>
                   <td className="num">{fmtBizNo(b.business_no)}</td>
                   <td><strong>{b.name}</strong><span className="sub">{[b.city, b.state].filter(Boolean).join(', ') || `Added ${fmtDate(b.created_at)}`}</span></td>
+                  <td>{editionLabel(b.edition)}</td>
                   <td>{owner ? <>{owner.name}<span className="sub">{owner.email}</span></> : <span className="sub">Not joined yet</span>}</td>
                   <td><Badge tone={s.tone}>{s.label}</Badge></td>
                   <td className="num">{l ? fmtDate(l.effective_expiry_date) : '-'}</td>
@@ -100,6 +101,7 @@ export function BusinessDetail({ d, id, go, reload }: { d: Data; id: string; go:
           <div><span>Licence</span><b><Badge tone={s.tone}>{s.label}</Badge> {l && <span className="num">until {fmtDate(l.effective_expiry_date)}</span>}</b></div>
           <div><span>Owner</span><b>{owner ? `${owner.name} (${owner.email})` : 'Not joined yet'}</b></div>
           <div><span>Business no.</span><b className="num">{fmtBizNo(b.business_no)}</b></div>
+          <div><span>Edition</span><b>{editionLabel(b.edition)}</b></div>
           <div><span>Business ID (UUID)</span><b className="num" style={{ overflowWrap: 'anywhere' }}>{b.id}</b></div>
         </div>
       </section>
@@ -171,7 +173,7 @@ export function BusinessDetail({ d, id, go, reload }: { d: Data; id: string; go:
         </section>
       </div>
 
-      {modal === 'edit' && !b.deleted_at && <EditBusinessModal business={b} onClose={() => setModal('')} onDone={done} />}
+      {modal === 'edit' && !b.deleted_at && <EditBusinessModal business={b} isAdmin onClose={() => setModal('')} onDone={done} />}
       {modal === 'enrol' && <EnrolModal businessId={id} isAdmin onClose={() => setModal('')} onDone={done} />}
       {modal === 'licence' && <AddLicenceModal businessId={id} onClose={() => setModal('')} onDone={done} />}
       {act.node}
@@ -183,7 +185,7 @@ export function BusinessProfile({ b, onEdit }: { b: Business; onEdit: () => void
   const type = BUSINESS_TYPES.find(([k]) => k === b.business_type)?.[1] ?? null;
   const place = [b.address_line, [b.city, b.state].filter(Boolean).join(', '), [b.pincode, b.country !== 'IN' ? b.country : ''].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   const rows: [string, string | null][] = [
-    ['Legal name', b.legal_name], ['Type', type], ['Email', b.email], ['Phone', b.phone], ['Address', place || null],
+    ['Edition', editionLabel(b.edition)], ['Legal name', b.legal_name], ['Type', type], ['Email', b.email], ['Phone', b.phone], ['Address', place || null],
     ['Website', b.website], ['GSTIN', b.gstin], ['Registration no.', b.registration_no],
   ];
   return (
