@@ -39,9 +39,11 @@ export function UsersPage({ d, me, reload, businessId }: { d: Data; me: Profile;
               const isOwnerHere = d.businesses.find((b) => b.id === m.business_id)?.owner_id === m.user_id;
               const canManage = m.user_id !== me.id && (admin || m.role === 'user');
               return (
-                <tr key={m.id}><td>{name}<span className="sub">{u?.email}</span></td>{admin && <td>{nameOf(d, m.business_id)}</td>}<td>{m.role === 'business_owner' ? 'Owner' : 'User'}</td><td className="num">{u?.phone || '-'}</td>
-                  <td>{m.deleted_at ? <Badge tone="muted">removed</Badge> : pHeld.length ? <Badge tone="bad">person on hold</Badge> : mHeld.length ? <Badge tone="bad">on hold</Badge> : <Badge tone={m.status === 'active' ? 'ok' : 'muted'}>{m.status}</Badge>}</td>
+                <tr key={m.id}><td>{name}<span className="sub">{u?.email}</span>{u?.deleted_at && <span className="sub" style={{ color: 'var(--bad, #c62828)' }}>Account deleted {fmtDate(u.deleted_at)}{u.delete_reason ? ` — ${u.delete_reason}` : ''}</span>}</td>{admin && <td>{nameOf(d, m.business_id)}</td>}<td>{m.role === 'business_owner' ? 'Owner' : 'User'}</td><td className="num">{u?.phone || '-'}</td>
+                  <td>{m.deleted_at ? <Badge tone="muted">removed</Badge> : u?.deleted_at ? <span title={u.delete_reason ?? ''}><Badge tone="bad">account deleted</Badge></span> : pHeld.length ? <Badge tone="bad">person on hold</Badge> : mHeld.length ? <Badge tone="bad">on hold</Badge> : <Badge tone={m.status === 'active' ? 'ok' : 'muted'}>{m.status}</Badge>}</td>
                   <td className="right rowactions">
+                    {/* A deleted account blocks the person in every business, even where their membership is still active. */}
+                    {!m.deleted_at && u?.deleted_at && admin && <button className="btn ghost small" onClick={() => act.restore('user', u.id, 'account')}>Restore account</button>}
                     {m.deleted_at ? (admin && <button className="btn ghost small" onClick={() => act.restore('membership', m.id, 'membership')}>Restore</button>) : canManage && <>
                       {admin && (mHeld.length ? <button className="btn ghost small" onClick={() => act.release(mHeld[0].id)}>Release hold</button> : <button className="btn ghost small" onClick={() => act.placeHold({ type: 'membership', id: m.id, label: `${name} in ${bizName(m.business_id)}`, isOwner: isOwnerHere })}>Hold here</button>)}
                       {admin && (pHeld.length ? <button className="btn ghost small" onClick={() => act.release(pHeld[0].id)}>Release person hold</button> : <button className="btn ghost small" onClick={() => act.placeHold({ type: 'user', id: m.user_id, label: name })}>Hold everywhere</button>)}
