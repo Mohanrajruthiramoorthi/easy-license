@@ -135,3 +135,6 @@ td.rowactions > button { margin-left: 6px; margin-bottom: 4px; }
 .bizpick select option { color: #111; }
 
 .keybox { display: inline-block; max-width: 100%; overflow-wrap: anywhere; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); font-family: var(--mono); font-size: 12.5px; user-select: all; }
+
+/* Installed app: offline notice */
+.offline-notice { position: sticky; top: 0; z-index: 50; padding: 10px 16px; background: #8a4b00; color: #fff; font-size: 14px; text-align: center; }

@@ -6,7 +6,7 @@ Read `docs/adl/ADL-033-supabase-phase1-licence-recording.md` first, then `README
 ## Where things are
 - `supabase/migrations/` — DB (apply in order, A→O). `supabase/tests/foundation.sql` — SQL test suite (ends with `raise exception 'ALL TESTS PASSED (n checks)'`, i.e. it rolls back on purpose).
 - `supabase/functions/{register,claim-profile,enrol-user}` — Deno Edge Functions (verify_jwt on, Google/OAuth only via JWT `amr`). `record-payment` is the exception: verify_jwt off, authenticates by API key. Tests: `supabase/tests/foundation.sql` and `payments.sql`.
-- `admin-dashboard/` — Vite + React 18 + TS dashboard, hash routing, IST dates. Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (publishable key only).
+- `admin-dashboard/` — Vite + React 18 + TS dashboard, hash routing, IST dates. Installable PWA (vite-plugin-pwa, `src/pwa.tsx`): app files cached for a fast start, Supabase data never cached (online-only, offline notice); icons in `public/` (source `public/icon.svg`). Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (publishable key only).
 - Supabase project ref: `qeiqtmxrjcweiysunkww`. Hosted on Vercel project `licence-desk` (root dir `licence-platform/admin-dashboard`). Branch: `supabase-licence-platform`.
 
 ## People and businesses (migration F)
