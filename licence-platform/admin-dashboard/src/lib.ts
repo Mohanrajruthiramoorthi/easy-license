@@ -10,13 +10,13 @@ export const supabase = createClient(
 export type Role = 'super_admin' | 'user';
 export type MemberRole = 'business_owner' | 'user';
 /** A person (one Google login). Which businesses they belong to, and in what role, is in memberships. */
-export interface Profile { id: string; name: string; email: string; phone: string | null; role: Role; status: 'active' | 'inactive'; created_at: string; deleted_at: string | null; delete_reason: string | null }
+export interface Profile { id: string; name: string; email: string; phone: string | null; role: Role; status: 'active' | 'inactive'; created_at: string; deleted_at: string | null; delete_reason: string | null; max_businesses?: number | null }
 /** One person in one business. A person can have several, with different roles. */
 export interface Membership { id: string; user_id: string; business_id: string; role: MemberRole; status: 'active' | 'inactive'; created_at: string; deleted_at: string | null; delete_reason: string | null }
 export interface MembershipCtx { membership_id: string; role: MemberRole; business: { id: string; business_no: number; name: string }; mode: 'full' | 'read_only' | 'blocked'; reason: string; valid_until: string | null }
 export interface Business {
   id: string; business_no: number; name: string; owner_id: string | null; created_at: string; deleted_at: string | null; delete_reason: string | null;
-  legal_name: string | null; business_type: string | null; email: string | null; phone: string | null;
+  legal_name: string | null; business_type: string | null; email: string | null; phone: string | null; max_staff?: number | null;
   address_line: string | null; city: string | null; state: string | null; pincode: string | null; country: string;
   website: string | null; gstin: string | null; registration_no: string | null;
   edition: Edition;
@@ -122,3 +122,12 @@ export async function must<T>(q: PromiseLike<{ data: T | null; error: { message:
   if (error) throw new Error(error.message);
   return (data ?? []) as T;
 }
+
+/** Overall limits (migration O). null = no limit. Overrides on a person / business: null = this default, 0 = no limit. */
+export interface PlatformSettings {
+  max_businesses_per_person: number | null; max_staff_per_business: number | null;
+  trial_days: number; register_attempts_per_hour: number | null; updated_at: string;
+}
+export const limitText = (n: number | null | undefined) => (n == null ? 'No limit' : String(n));
+/** Effective limit after an override (null = default, 0 = no limit). */
+export const effectiveLimit = (override: number | null | undefined, dflt: number | null) => (override === 0 ? null : override ?? dflt);

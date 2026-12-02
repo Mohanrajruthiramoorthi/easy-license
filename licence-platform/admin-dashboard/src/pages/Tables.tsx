@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Badge, Empty, PageHead } from '../ui';
 import { Data, nameOf, openHoldsFor, useShowDeleted, vis } from './data';
-import { EnrolModal, useActions } from './modals';
-import { Profile, fmtDate, fmtMoney, licenceBadge } from '../lib';
+import { EnrolModal, PersonLimitModal, useActions } from './modals';
+import { Profile, effectiveLimit, fmtDate, fmtMoney, licenceBadge, limitText } from '../lib';
 
 export function UsersPage({ d, me, reload, businessId }: { d: Data; me: Profile; reload: () => void; businessId?: string | null }) {
   const admin = me.role === 'super_admin';
   const show = useShowDeleted();
   const act = useActions(reload);
   const [biz, setBiz] = useState('all'); const [role, setRole] = useState('all'); const [enrol, setEnrol] = useState(false);
+  const [limitFor, setLimitFor] = useState<Profile | null>(null);
+  const firstRowOf = new Set<string>();
   // An owner works inside one business at a time (chosen in the menu); the app owner can look across all of them.
   const scope = admin ? biz : (businessId ?? 'none');
   const members = vis(d.memberships, show).filter((m) => (scope === 'all' || m.business_id === scope) && (role === 'all' || m.role === role));
@@ -45,6 +47,10 @@ export function UsersPage({ d, me, reload, businessId }: { d: Data; me: Profile;
                   <td className="right rowactions">
                     {/* A deleted account blocks the person in every business, even where their membership is still active. */}
                     {!m.deleted_at && u?.deleted_at && admin && <button className="btn ghost small" onClick={() => act.restore('user', u.id, 'account')}>Restore account</button>}
+                    {admin && u && !u.deleted_at && !m.deleted_at && !firstRowOf.has(u.id) && firstRowOf.add(u.id) && (
+                      <button className="btn ghost small" title="How many businesses this person can register" onClick={() => setLimitFor(u)}>
+                        Business limit: {limitText(effectiveLimit(u.max_businesses, d.settings?.max_businesses_per_person ?? null))}{u.max_businesses != null ? ' (own)' : ''}
+                      </button>)}
                     {m.deleted_at ? (admin && <button className="btn ghost small" onClick={() => act.restore('membership', m.id, 'membership')}>Restore</button>) : canManage && <>
                       {admin && (mHeld.length ? <button className="btn ghost small" onClick={() => act.release(mHeld[0].id)}>Release hold</button> : <button className="btn ghost small" onClick={() => act.placeHold({ type: 'membership', id: m.id, label: `${name} in ${bizName(m.business_id)}`, isOwner: isOwnerHere })}>Hold here</button>)}
                       {admin && (pHeld.length ? <button className="btn ghost small" onClick={() => act.release(pHeld[0].id)}>Release person hold</button> : <button className="btn ghost small" onClick={() => act.placeHold({ type: 'user', id: m.user_id, label: name })}>Hold everywhere</button>)}
@@ -56,6 +62,7 @@ export function UsersPage({ d, me, reload, businessId }: { d: Data; me: Profile;
           </tbody></table></div>
         )}
       </section>
+      {limitFor && <PersonLimitModal person={limitFor} dflt={d.settings?.max_businesses_per_person ?? null} onClose={() => setLimitFor(null)} onDone={() => { setLimitFor(null); reload(); }} />}
       {enrol && target && <EnrolModal businessId={target} isAdmin={admin} onClose={() => setEnrol(false)} onDone={() => { setEnrol(false); reload(); }} />}
       {act.node}
     </>

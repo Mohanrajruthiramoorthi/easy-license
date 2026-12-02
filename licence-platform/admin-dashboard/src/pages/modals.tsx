@@ -78,8 +78,9 @@ export function AddLicenceModal({ businessId, onClose, onDone }: { businessId: s
   );
 }
 
-export function EditBusinessModal({ business, isAdmin = false, onClose, onDone }: { business: Business; isAdmin?: boolean; onClose: () => void; onDone: () => void }) {
+export function EditBusinessModal({ business, isAdmin = false, staffDefault = null, onClose, onDone }: { business: Business; isAdmin?: boolean; staffDefault?: number | null; onClose: () => void; onDone: () => void }) {
   const b = business;
+  const [maxStaff, setMaxStaff] = useState(b.max_staff == null ? '' : String(b.max_staff));
   const [f, setF] = useState({
     name: b.name, legal_name: b.legal_name ?? '', business_type: b.business_type ?? '', email: b.email ?? '', phone: b.phone ?? '',
     address_line: b.address_line ?? '', city: b.city ?? '', state: b.state ?? '', pincode: b.pincode ?? '', country: b.country || 'IN',
@@ -104,12 +105,19 @@ export function EditBusinessModal({ business, isAdmin = false, onClose, onDone }
           address_line: blank(f.address_line), city: blank(f.city), state: blank(f.state), pincode: blank(f.pincode), country,
           website: blank(f.website), gstin: gstin || null, registration_no: blank(f.registration_no),
           ...(isAdmin ? { edition: f.edition } : {}),
+          ...(isAdmin ? { max_staff: maxStaff.trim() === '' ? null : Number(maxStaff) } : {}),
         };
+        if (isAdmin && maxStaff.trim() !== '' && !/^[0-9]+$/.test(maxStaff.trim())) throw new Error('User limit must be empty (default), 0 (no limit) or a whole number.');
         try { await cmd('cmd_update_business', { p_business_id: b.id, p_patch: patch }); }
         catch (e) { const m = (e as Error).message; throw new Error(m.includes('businesses_gstin') ? 'This GSTIN is already registered with another business.' : m); }
         toast('Profile saved'); onDone();
       }}>
         <Field label="Business name" full><input id="bName" value={f.name} onChange={(e) => set('name', e.target.value)} autoFocus /></Field>
+        {isAdmin && (
+          <Field label={`User limit (empty = default: ${staffDefault == null ? 'no limit' : staffDefault}; 0 = no limit)`} full>
+            <input id="bMaxStaff" inputMode="numeric" value={maxStaff} onChange={(e) => setMaxStaff(e.target.value)} placeholder={staffDefault == null ? 'Default (no limit)' : `Default (${staffDefault})`} />
+          </Field>
+        )}
         {isAdmin && (
           <Field label="Edition (which app this business may use)" full>
             <select id="bEdition" value={f.edition} onChange={(e) => set('edition', e.target.value)}>
@@ -233,6 +241,26 @@ export function ApiKeyModal({ onClose, onDone }: { onClose: () => void; onDone: 
         setKey(r.api_key);
       }}>
         <Field label="App name" full><input id="apiName" value={name} onChange={(e) => setName(e.target.value)} placeholder="Billing app" autoFocus /></Field>
+      </Form>
+    </Modal>
+  );
+}
+
+/** App owner: how many businesses one person can register (empty = overall default, 0 = no limit). */
+export function PersonLimitModal({ person, dflt, onClose, onDone }: { person: { id: string; name: string; max_businesses?: number | null }; dflt: number | null; onClose: () => void; onDone: () => void }) {
+  const [v, setV] = useState(person.max_businesses == null ? '' : String(person.max_businesses));
+  const [r, setR] = useState('');
+  return (
+    <Modal title={`Business limit for ${person.name}`} onClose={onClose}>
+      <Form submitLabel="Save limit" onCancel={onClose} onSubmit={async () => {
+        if (v.trim() !== '' && !/^[0-9]+$/.test(v.trim())) throw new Error('Enter a whole number, 0 for no limit, or leave it empty for the default.');
+        if (r.trim().length < 3) throw new Error('Give a short reason (at least 3 characters). It is kept in the audit trail.');
+        await cmd('cmd_set_person_limit', { p_user: person.id, p_max_businesses: v.trim() === '' ? null : Number(v), p_reason: r.trim() });
+        toast('Limit saved'); onDone();
+      }}>
+        <p className="hint">How many businesses this person can register themselves. The default is {dflt == null ? 'no limit' : dflt}.</p>
+        <Field label="Limit (empty = default, 0 = no limit)" full><input id="personLimit" inputMode="numeric" value={v} onChange={(e) => setV(e.target.value)} placeholder="Default" autoFocus /></Field>
+        <Field label="Reason" full><input id="personLimitReason" value={r} onChange={(e) => setR(e.target.value)} /></Field>
       </Form>
     </Modal>
   );

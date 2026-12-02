@@ -3,7 +3,7 @@ import { Badge, Empty, PageHead } from '../ui';
 import { Data, accountState, openHoldsFor, useShowDeleted, userName, vis } from './data';
 import { AddBusinessModal, AddLicenceModal, EditBusinessModal, EnrolModal, useActions } from './modals';
 import { Timeline } from './Activity';
-import { BUSINESS_TYPES, Business, Hold, editionLabel, fmtBizNo, fmtDate, fmtDateTime, fmtMoney, isOpenHold, latestLicence, licenceBadge, reasonLabel } from '../lib';
+import { BUSINESS_TYPES, Business, Hold, editionLabel, effectiveLimit, fmtBizNo, fmtDate, fmtDateTime, fmtMoney, isOpenHold, latestLicence, licenceBadge, reasonLabel } from '../lib';
 
 export function Businesses({ d, go, reload }: { d: Data; go: (h: string) => void; reload: () => void }) {
   const [adding, setAdding] = useState(false);
@@ -102,6 +102,12 @@ export function BusinessDetail({ d, id, go, reload }: { d: Data; id: string; go:
           <div><span>Owner</span><b>{owner ? `${owner.name} (${owner.email})` : 'Not joined yet'}</b></div>
           <div><span>Business no.</span><b className="num">{fmtBizNo(b.business_no)}</b></div>
           <div><span>Edition</span><b>{editionLabel(b.edition)}</b></div>
+          <div><span>Users (not owners)</span><b className="num">{(() => {
+            const used = d.memberships.filter((m) => m.business_id === b.id && m.role === 'user' && !m.deleted_at).length
+              + d.invites.filter((i) => i.business_id === b.id && i.role === 'user' && !i.deleted_at && !i.claimed_at).length;
+            const cap = effectiveLimit(b.max_staff, d.settings?.max_staff_per_business ?? null);
+            return `${used}${cap == null ? ' (no limit)' : ` of ${cap}`}${b.max_staff != null ? ', own limit' : ''}`;
+          })()}</b></div>
           <div><span>Business ID (UUID)</span><b className="num" style={{ overflowWrap: 'anywhere' }}>{b.id}</b></div>
         </div>
       </section>
@@ -173,7 +179,7 @@ export function BusinessDetail({ d, id, go, reload }: { d: Data; id: string; go:
         </section>
       </div>
 
-      {modal === 'edit' && !b.deleted_at && <EditBusinessModal business={b} isAdmin onClose={() => setModal('')} onDone={done} />}
+      {modal === 'edit' && !b.deleted_at && <EditBusinessModal business={b} staffDefault={d.settings?.max_staff_per_business ?? null} isAdmin onClose={() => setModal('')} onDone={done} />}
       {modal === 'enrol' && <EnrolModal businessId={id} isAdmin onClose={() => setModal('')} onDone={done} />}
       {modal === 'licence' && <AddLicenceModal businessId={id} onClose={() => setModal('')} onDone={done} />}
       {act.node}
