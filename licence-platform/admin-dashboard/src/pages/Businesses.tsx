@@ -75,7 +75,7 @@ export function BusinessDetail({ d, id, go, reload }: { d: Data; id: string; go:
   if (!b) return <><button className="link back" onClick={() => go('businesses')}>Back to businesses</button><Empty title="Business not found" hint="It may not exist, or you may not have access." /></>;
 
   const members = vis(d.memberships.filter((m) => m.business_id === id), show);
-  const invites = vis(d.invites.filter((i) => i.business_id === id), show);
+  const invites = vis(d.invites.filter((i) => i.business_id === id && !i.claimed_at), show);
   const licences = vis(d.licences.filter((l) => l.business_id === id), show);
   const payments = vis(d.payments.filter((p) => p.business_id === id), show);
   const l = latestLicence(d.licences, id); const s = licenceBadge(l); const acc = accountState(d, b);

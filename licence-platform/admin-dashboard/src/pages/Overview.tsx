@@ -35,7 +35,7 @@ export function Overview({ d, go }: { d: Data; go: (h: string) => void }) {
         <div className="stat"><span>Live licences</span><strong>{live.length}</strong><em>{trials} on trial</em></div>
         <div className="stat"><span>Expiring in 14 days</span><strong>{expiring.length}</strong><em>{lapsed} already lapsed</em></div>
         <div className="stat"><span>On hold now</span><strong>{onHold}</strong><em>holds placed by you</em></div>
-        <div className="stat"><span>Users</span><strong>{people}</strong><em>{d.invites.length} invited, not joined</em></div>
+        <div className="stat"><span>Users</span><strong>{people}</strong><em>{d.invites.filter((i) => !i.claimed_at && !i.deleted_at).length} invited, not joined</em></div>
         <div className="stat"><span>Revenue</span><strong>{fmtMoney(revenue)}</strong><em>paid minus refunds</em></div>
       </div>
       <div className="grid2">

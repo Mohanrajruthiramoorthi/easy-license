@@ -12,7 +12,8 @@ export function UsersPage({ d, me, reload, businessId }: { d: Data; me: Profile;
   // An owner works inside one business at a time (chosen in the menu); the app owner can look across all of them.
   const scope = admin ? biz : (businessId ?? 'none');
   const members = vis(d.memberships, show).filter((m) => (scope === 'all' || m.business_id === scope) && (role === 'all' || m.role === role));
-  const invites = vis(d.invites, show).filter((i) => scope === 'all' || i.business_id === scope);
+  // Accepted invites are history: the person is listed once, as a member.
+  const invites = vis(d.invites, show).filter((i) => !i.claimed_at && (scope === 'all' || i.business_id === scope));
   const target = scope !== 'all' && scope !== 'none' ? scope : '';
   const bizName = (id: string) => d.businesses.find((b) => b.id === id)?.name ?? 'this business';
   const person = (id: string) => d.users.find((u) => u.id === id);
