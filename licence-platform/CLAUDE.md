@@ -4,7 +4,7 @@ Licence manager/tracker on Supabase. Three layers: app owner (`super_admin`) →
 Read `docs/adl/ADL-033-supabase-phase1-licence-recording.md` first, then `README.md`.
 
 ## Where things are
-- `supabase/migrations/` — DB (apply in order, A→L). `supabase/tests/foundation.sql` — SQL test suite (ends with `raise exception 'ALL TESTS PASSED (n checks)'`, i.e. it rolls back on purpose).
+- `supabase/migrations/` — DB (apply in order, A→M). `supabase/tests/foundation.sql` — SQL test suite (ends with `raise exception 'ALL TESTS PASSED (n checks)'`, i.e. it rolls back on purpose).
 - `supabase/functions/{register,claim-profile,enrol-user}` — Deno Edge Functions (verify_jwt on, Google/OAuth only via JWT `amr`). `record-payment` is the exception: verify_jwt off, authenticates by API key. Tests: `supabase/tests/foundation.sql` and `payments.sql`.
 - `admin-dashboard/` — Vite + React 18 + TS dashboard, hash routing, IST dates. Env: `VITE_SUPABASE_URL`, `VITE_SUPABASE_KEY` (publishable key only).
 - Supabase project ref: `qeiqtmxrjcweiysunkww`. Hosted on Vercel project `licence-desk` (root dir `licence-platform/admin-dashboard`). Branch: `supabase-licence-platform`.
@@ -19,6 +19,7 @@ Read `docs/adl/ADL-033-supabase-phase1-licence-recording.md` first, then `README
 - The Supabase auth user cannot be deleted while a `users` row exists (FK is ON DELETE RESTRICT, by design).
 - Edition (migration K): `businesses.edition` = `offline` (mobile app) | `online` (web app, Easy Collection PWA) | `both`. Existing businesses default to `offline`. Only `super_admin` changes it (`cmd_update_business`); `cmd_create_business` takes it in `p_profile.edition`; `register` accepts `edition` = offline|online. `my_context()` returns it per business. Apps must refuse a business whose edition does not cover them. Test: `supabase/tests/edition.sql`.
 - No duplicates (migration L): a person appears once per business. `cmd_restore` refuses to restore an invite that was accepted, whose email already has an open invite there, whose person already belongs to the business or whose account is deleted; and a membership when a live one exists. `app_create_invite` refuses an email whose account is deleted (`account_deleted`, logged). The dashboard lists only open invites (accepted ones are history). Test: `supabase/tests/duplicates.sql`.
+- Self-registration (migration M): `app_register_business` creates the profile when the person has none (`u.id is null`; it used `if not found`, which tested the count of owned businesses, so new people always failed). Test: `supabase/tests/register.sql`.
 
 ## Rules that must not be broken
 - NO hard deletes. Soft delete only (`deleted_at`); triggers block DELETE.
