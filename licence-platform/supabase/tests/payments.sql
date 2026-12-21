@@ -14,7 +14,7 @@ end $f$;
 do $t$
 declare
   admin_id uuid; n int := 0; r text; st jsonb; key text; cid uuid; today date := (now() at time zone 'Asia/Kolkata')::date;
-  ba uuid; bb uuid; bc uuid; bno bigint; lid uuid; lid2 uuid; pid uuid; expd date; hash text; cnt int;
+  ba uuid; bb uuid; bc uuid; oma uuid; omb uuid; omc uuid; uam uuid; nid uuid; bno bigint; lid uuid; lid2 uuid; pid uuid; expd date; hash text; cnt int;
 begin
   select id into admin_id from public.users where role = 'super_admin' and deleted_at is null limit 1;
   assert admin_id is not null, 'need a super_admin'; n := n + 1;
@@ -52,6 +52,17 @@ begin
   select id, business_no into ba, bno from public.businesses where name = 'Pay Test A';
   select id into bb from public.businesses where name = 'Pay Test B';
   select id into bc from public.businesses where name = 'Pay Test C';
+  -- each business has a signed-in owner (a licence belongs to the owner's membership)
+  for i in 1..3 loop
+    nid := gen_random_uuid();
+    insert into auth.users (id, email, aud, role) values (nid, 'payowner'||i||'@example.com', 'authenticated', 'authenticated');
+    insert into public.users (id, name, email, role) values (nid, 'Owner '||i, 'payowner'||i||'@example.com', 'user');
+    insert into public.memberships (user_id, business_id, role) values (nid, case i when 1 then ba when 2 then bb else bc end, 'business_owner');
+    update public.businesses set owner_id = nid where id = case i when 1 then ba when 2 then bb else bc end;
+  end loop;
+  select id into oma from public.memberships where business_id = ba and role = 'business_owner';
+  select id into omb from public.memberships where business_id = bb and role = 'business_owner';
+  select id into omc from public.memberships where business_id = bc and role = 'business_owner';
 
   -- 3. no licence -> paid licence starting today
   st := public.app_record_payment(cid, ba, null, 'Razorpay', 'pay_001', 1200, null, null, 3, 'upi', 'first', 'ip-good', 'req-1');
@@ -73,24 +84,24 @@ begin
   assert (st->>'ok')::boolean and (st->>'licence_id')::uuid = lid, 'same licence extended: '||st; n := n + 1;
   expd := (today + make_interval(months => 3) + make_interval(months => 12))::date;
   assert (select expiry_date from public.licences where id = lid) = expd and (st->>'licence_expiry_date')::date = expd, 'expiry moved on by 12 months'; n := n + 1;
-  assert (select count(*) from public.licences where business_id = ba and status = 'active' and deleted_at is null) = 1, 'still one active licence'; n := n + 1;
+  assert (select count(*) from public.licences where membership_id = oma and status = 'active' and deleted_at is null) = 1, 'still one active licence'; n := n + 1;
 
   -- 6. running trial: superseded; paid licence ends one period after the trial's end
   perform set_config('request.jwt.claims', json_build_object('sub', admin_id, 'role', 'authenticated')::text, true);
-  perform public.cmd_create_licence(bb, 'trial', today, today + 10);
+  perform public.cmd_create_licence(omb, 'trial', today, today + 10);
   perform set_config('request.jwt.claims', '', true);
-  select id into lid2 from public.licences where business_id = bb and plan = 'trial';
+  select id into lid2 from public.licences where membership_id = omb and plan = 'trial';
   st := public.app_record_payment(cid, bb, null, 'upi', 'utr-778899', 500, null, null, 2, 'upi', null);
   assert (st->>'ok')::boolean and (st->>'licence_id')::uuid <> lid2, 'new paid licence for trial business: '||st; n := n + 1;
   assert (select status from public.licences where id = lid2) = 'revoked', 'trial superseded'; n := n + 1;
   assert (select expiry_date from public.licences where id = (st->>'licence_id')::uuid) = ((today + 10) + make_interval(months => 2))::date, 'trial days are kept: paid ends 2 months after trial end'; n := n + 1;
-  assert (select count(*) from public.licences where business_id = bb and status = 'active' and deleted_at is null) = 1, 'one active after trial conversion'; n := n + 1;
+  assert (select count(*) from public.licences where membership_id = omb and status = 'active' and deleted_at is null) = 1, 'one active after trial conversion'; n := n + 1;
 
   -- 7. expired paid licence: a fresh period starts today
   perform set_config('request.jwt.claims', json_build_object('sub', admin_id, 'role', 'authenticated')::text, true);
-  perform public.cmd_create_licence(bc, 'paid', today - 400, today - 30);
+  perform public.cmd_create_licence(omc, 'paid', today - 400, today - 30);
   perform set_config('request.jwt.claims', '', true);
-  select id into lid2 from public.licences where business_id = bc;
+  select id into lid2 from public.licences where membership_id = omc;
   st := public.app_record_payment(cid, bc, null, 'razorpay', 'pay_003', 300, null, null, 1, null, null);
   assert (st->>'ok')::boolean, 'renewal of expired licence: '||st; n := n + 1;
   assert (select status from public.licences where id = lid2) = 'revoked', 'expired licence closed'; n := n + 1;
@@ -136,6 +147,35 @@ begin
   for i in 1..20 loop perform public.app_authenticate_client(encode(sha256(convert_to('guess'||i, 'utf8')), 'hex'), 'ip-bad'); end loop;
   assert public.app_authenticate_client(hash, 'ip-bad')->>'code' = 'rate_limited', 'IP locked out after 20 failures'; n := n + 1;
   assert (public.app_authenticate_client(hash, 'ip-other')->>'ok')::boolean, 'other IPs unaffected'; n := n + 1;
+
+  -- 13. paying for a person: the payment names them by email
+  nid := gen_random_uuid();
+  insert into auth.users (id, email, aud, role) values (nid, 'payuser@example.com', 'authenticated', 'authenticated');
+  insert into public.users (id, name, email, role) values (nid, 'Pay User', 'payuser@example.com', 'user');
+  insert into public.memberships (user_id, business_id, role) values (nid, ba, 'user');
+  select id into uam from public.memberships where user_id = nid and business_id = ba;
+  assert private.access_state(nid, ba)->>'reason' = 'no_licence', 'user is blocked until paid'; n := n + 1;
+  st := public.app_record_payment(cid, ba, null, 'upi', 'utr-user-1', 100, null, null, 1, 'upi', null, null, null, null, 'PayUser@Example.com');
+  assert (st->>'ok')::boolean and (select membership_id = uam and plan = 'paid' from public.licences where id = (st->>'licence_id')::uuid), 'payment lands on the user: '||st; n := n + 1;
+  assert (select membership_id = uam from public.payments where external_id = 'utr-user-1'), 'payment row names the person'; n := n + 1;
+  assert (select expiry_date from public.licences where id = lid) = expd, 'the owner licence is not touched by a user payment'; n := n + 1;
+  assert private.access_state(nid, ba)->>'mode' = 'full', 'paid user is in'; n := n + 1;
+  assert public.app_record_payment(cid, ba, null, 'upi', 'utr-user-2', 100, null, null, 1, null, null, null, null, null, 'nobody@example.com')->>'code' = 'not_found', 'unknown person refused'; n := n + 1;
+  -- invited, not signed in yet: prepaid credit starts when they join; unpaid invite cannot join
+  insert into public.invites (business_id, email, name, role) values (ba, 'prepaid@example.com', 'Prepaid', 'user'), (ba, 'unpaid@example.com', 'Unpaid', 'user');
+  st := public.app_record_payment(cid, ba, null, 'upi', 'utr-pre-1', 200, null, null, 2, 'upi', null, null, null, null, 'prepaid@example.com');
+  assert (st->>'ok')::boolean and (st->>'credited_until_signin')::boolean, 'prepaid credit kept: '||st; n := n + 1;
+  nid := gen_random_uuid();
+  insert into auth.users (id, email, aud, role) values (nid, 'prepaid@example.com', 'authenticated', 'authenticated');
+  st := public.app_claim_invite(nid, 'prepaid@example.com', 'Prepaid');
+  assert (st->>'ok')::boolean and (st->>'claimed')::int = 1, 'paid invite can join: '||st; n := n + 1;
+  assert (select start_date = today and expiry_date = (today + make_interval(months => 2))::date and status = 'active' and invite_id is null
+            from public.licences where membership_id = (select id from public.memberships where user_id = nid and business_id = ba)), 'credit starts the day they join'; n := n + 1;
+  assert (select count(*) from public.payments where external_id = 'utr-pre-1' and membership_id is not null) = 1, 'payment follows the person'; n := n + 1;
+  nid := gen_random_uuid();
+  insert into auth.users (id, email, aud, role) values (nid, 'unpaid@example.com', 'authenticated', 'authenticated');
+  st := public.app_claim_invite(nid, 'unpaid@example.com', 'Unpaid');
+  assert st->>'code' = 'licence_required' and not exists (select 1 from public.users where id = nid), 'an unpaid user cannot register: '||st; n := n + 1;
 
   raise exception 'PAYMENT TESTS PASSED (% checks)', n;
 end $t$;

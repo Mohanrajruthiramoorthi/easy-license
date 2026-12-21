@@ -56,7 +56,7 @@ Deno.serve(async (req: Request) => {
       p_ip: ip, p_request_id: request_id, p_user_agent: ua,
     });
     if (error) throw error;
-    if (!data.ok) return json({ status: data.code === "account_deactivated" ? "deactivated" : "none", message: data.message });
+    if (!data.ok) return json({ status: data.code === "account_deactivated" ? "deactivated" : data.code === "licence_required" ? "licence_required" : "none", message: data.message });
 
     const { data: row } = await admin.from("users").select("*").eq("id", user.id).maybeSingle();
     // claimed = new memberships were created from open invites; exists = nothing new to claim

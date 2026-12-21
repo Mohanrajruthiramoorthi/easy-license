@@ -19,7 +19,7 @@ end $f$;
 do $t$
 declare
   admin_id uuid; o_id uuid := gen_random_uuid(); u_id uuid := gen_random_uuid(); emp2_id uuid := gen_random_uuid(); c_id uuid := gen_random_uuid();
-  bid2 uuid; mid uuid;
+  bid2 uuid; mid uuid; omid uuid; umid uuid; e2mid uuid; inv1 uuid; inv2 uuid;
   bid uuid; lid uuid; r text; n int := 0; v record; today date := (now() at time zone 'Asia/Kolkata')::date;
   st jsonb; cnt int; hid uuid;
   procedure_ok boolean;
@@ -51,17 +51,26 @@ begin
   insert into public.users (id, name, email, role) values (o_id, 'Test Owner', 'owner-test@example.com', 'user'), (u_id, 'Test User', 'user-test@example.com', 'user'), (emp2_id, 'Test Emp2', 'emp2-test@example.com', 'user');
   insert into public.memberships (user_id, business_id, role) values (o_id, bid, 'business_owner'), (u_id, bid, 'user'), (emp2_id, bid, 'user');
   update public.businesses set owner_id = o_id where id = bid;
+  select id into omid from public.memberships where user_id = o_id and business_id = bid;
+  select id into umid from public.memberships where user_id = u_id and business_id = bid;
+  select id into e2mid from public.memberships where user_id = emp2_id and business_id = bid;
 
   -- 4. no licence => read_only
   st := private.access_state(o_id, bid);
   assert st->>'mode' = 'read_only' and st->>'reason' = 'no_licence', 'no licence should be read_only: '||st; n := n + 1;
 
-  -- 5. licence + one trial only
-  r := pg_temp.as_user(admin_id, format($$select public.cmd_create_licence(%L, 'trial', %L, %L)$$, bid, today - 10, today + 4));
+  -- 5. every person has their own licence: owner trial once, users paid only
+  r := pg_temp.as_user(admin_id, format($$select public.cmd_create_licence(%L, 'trial', %L, %L)$$, omid, today - 10, today + 4));
   assert r is null, 'create licence failed: '||coalesce(r,''); n := n + 1;
-  r := pg_temp.as_user(admin_id, format($$select public.cmd_create_licence(%L, 'trial', %L, %L)$$, bid, today, today + 14));
-  assert r like '%already has a trial%', 'second trial should fail: '||coalesce(r,'allowed'); n := n + 1;
-  select id into lid from public.licences where business_id = bid;
+  r := pg_temp.as_user(admin_id, format($$select public.cmd_create_licence(%L, 'trial', %L, %L)$$, omid, today, today + 14));
+  assert r like '%already had a trial%', 'second trial should fail: '||coalesce(r,'allowed'); n := n + 1;
+  r := pg_temp.as_user(admin_id, format($$select public.cmd_create_licence(%L, 'trial', %L, %L)$$, umid, today, today + 14));
+  assert r like 'Only a business owner can have a trial%', 'a user cannot have a trial: '||coalesce(r,'allowed'); n := n + 1;
+  select id into lid from public.licences where membership_id = omid and status = 'active';
+  st := private.access_state(u_id, bid);
+  assert st->>'reason' = 'no_licence' and st->>'mode' = 'blocked', 'an unpaid user is blocked: '||st; n := n + 1;
+  insert into public.licences (business_id, membership_id, plan, start_date, expiry_date, status)
+    values (bid, umid, 'paid', today - 1, today + 30, 'active'), (bid, e2mid, 'paid', today - 1, today + 30, 'active');
   assert private.access_state(o_id, bid)->>'mode' = 'full', 'valid licence should be full'; n := n + 1;
 
   -- 6. rollover maths (past, released holds)
@@ -134,13 +143,15 @@ begin
   update public.licences set start_date = today - 30, expiry_date = today - 5 where id = lid;
   -- (past holds still extend; clear their effect for this check by marking them non-rollover)
   update public.holds set rollover = false where business_id = bid;
-  assert private.access_state(u_id, bid)->>'mode' = 'read_only' and private.access_state(u_id, bid)->>'reason' = 'licence_expired', 'expired => read_only'; n := n + 1;
+  assert private.access_state(o_id, bid)->>'mode' = 'read_only' and private.access_state(o_id, bid)->>'reason' = 'licence_expired', 'expired owner => read_only'; n := n + 1;
+  assert private.access_state(u_id, bid)->>'mode' = 'blocked' and private.access_state(u_id, bid)->>'reason' = 'owner_licence_lapsed', 'owner licence lapsed => users blocked'; n := n + 1;
   r := pg_temp.as_user(o_id, format($$select public.app_create_invite(%L, %L, 'new@example.com')$$, o_id, bid));
   assert r like 'permission denied%', 'app_* is not callable by users: '||coalesce(r,'allowed'); n := n + 1;
   st := public.app_create_invite(o_id, bid, 'new@example.com', 'New');
   assert st->>'code' = 'read_only', 'read_only owner cannot enrol: '||st; n := n + 1;
   assert (select count(*) from public.event_log where event = 'enrol.attempt' and outcome = 'denied' and user_id = o_id) = 1, 'denied enrol attempt is logged'; n := n + 1;
   update public.licences set expiry_date = today + 30 where id = lid;
+  assert private.access_state(u_id, bid)->>'mode' = 'full', 'owner renewed => users back'; n := n + 1;
   st := public.app_create_invite(o_id, bid, 'new@example.com', 'New');
   assert (st->>'ok')::boolean, 'licensed owner can enrol: '||st; n := n + 1;
   st := public.app_create_invite(o_id, bid, 'user-test@example.com', 'Dup');
@@ -168,8 +179,20 @@ begin
   assert st->>'code' = 'already_member', 'already a member: '||st; n := n + 1;
   insert into auth.users (id, email, aud, role) values (c_id, 'multi@example.com', 'authenticated', 'authenticated');
   st := public.app_create_invite(admin_id, bid, 'multi@example.com', 'Multi');
+  inv1 := (st->>'invite_id')::uuid;
   st := public.app_create_invite(admin_id, bid2, 'multi@example.com', 'Multi');
   assert (st->>'ok')::boolean, 'same email can be invited to two businesses: '||st; n := n + 1;
+  inv2 := (st->>'invite_id')::uuid;
+  if inv1 is null then select id into inv1 from public.invites where business_id = bid and email = 'multi@example.com'; end if;
+  if inv2 is null then select id into inv2 from public.invites where business_id = bid2 and email = 'multi@example.com'; end if;
+  -- an unpaid user cannot register
+  st := public.app_claim_invite(c_id, 'multi@example.com', 'Multi');
+  assert st->>'code' = 'licence_required' and not exists (select 1 from public.users where id = c_id), 'unpaid user cannot register: '||st; n := n + 1;
+  -- the owner pays for them (a paid licence waiting on the invite)
+  r := pg_temp.as_user(admin_id, format($$select public.cmd_create_licence(null, 'paid', %L, %L, null, %L)$$, today, today + 30, inv1));
+  assert r is null, 'licence for an invited person failed: '||coalesce(r,''); n := n + 1;
+  r := pg_temp.as_user(admin_id, format($$select public.cmd_create_licence(null, 'paid', %L, %L, null, %L)$$, today, today + 30, inv2));
+  assert r is null, 'licence for an invited person failed: '||coalesce(r,''); n := n + 1;
   st := public.app_claim_invite(c_id, 'multi@example.com', 'Multi');
   assert (st->>'claimed')::int = 2 and (select count(*) from public.memberships where user_id = c_id) = 2, 'claim turns every invite into a membership: '||st; n := n + 1;
   -- an owner removes a user from their business only
@@ -219,15 +242,16 @@ begin
   perform public.app_log_event('register.attempt', 'blocked', 'rate_limited');
   assert (select count(*) from public.event_log where event = 'register.attempt' and reason = 'rate_limited') >= 1, 'service events recorded'; n := n + 1;
 
-  -- 13. one active licence per business: a new licence supersedes the current one
-  r := pg_temp.as_user(admin_id, format($$select public.cmd_create_licence(%L, 'paid', %L, %L)$$, bid, today, today + 365));
+  -- 13. one active licence per person: a new licence supersedes the current one
+  assert (select count(*) from public.licences where membership_id in (select id from public.memberships where user_id = c_id) and status = 'active' and invite_id is null) = 2, 'claimed licences moved to the new member'; n := n + 1;
+  r := pg_temp.as_user(admin_id, format($$select public.cmd_create_licence(%L, 'paid', %L, %L)$$, omid, today, today + 365));
   assert r is null, 'paid licence failed: '||coalesce(r,''); n := n + 1;
-  assert (select count(*) from public.licences where business_id = bid and status = 'active' and deleted_at is null) = 1, 'exactly one active licence'; n := n + 1;
+  assert (select count(*) from public.licences where membership_id = omid and status = 'active' and deleted_at is null) = 1, 'exactly one active licence'; n := n + 1;
   assert (select status from public.licences where id = lid) = 'revoked', 'old licence superseded'; n := n + 1;
   assert (select count(*) from public.audit_log where table_name = 'licences' and row_id = lid and reason = 'Superseded by a new paid licence') >= 1, 'supersede is audited'; n := n + 1;
   assert private.access_state(o_id, bid)->>'mode' = 'full', 'business still usable after supersede'; n := n + 1;
   begin
-    insert into public.licences (business_id, plan, start_date, expiry_date, status) values (bid, 'paid', today, today + 5, 'active');
+    insert into public.licences (business_id, membership_id, plan, start_date, expiry_date, status) values (bid, omid, 'paid', today, today + 5, 'active');
     assert false, 'second active licence must be rejected';
   exception when unique_violation then n := n + 1; end;
 

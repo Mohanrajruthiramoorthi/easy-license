@@ -56,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase.functions.invoke('claim-profile');
         if (error) return bounce(await errText(error));
         if (data?.status === 'deactivated') return bounce(data.message || 'This account has been deactivated. Contact support.');
+        if (data?.status === 'licence_required') return bounce(data.message || 'Your business owner has not paid for your licence yet.');
         if (data?.status === 'claimed') c = await load();
       }
       if (!c.profile) { setProfile(null); return setPhase('register'); }
