@@ -39,6 +39,7 @@ export interface LicenceRow {
   id: string; business_id: string; start_date: string; expiry_date: string; plan: 'trial' | 'paid'; status: 'pending' | 'active' | 'revoked';
   created_at: string; deleted_at: string | null; valid_until: string | null; effective_expiry_date: string; paused_days: number; is_held: boolean;
   state: 'active' | 'expired' | 'held' | 'revoked' | 'pending' | 'deleted';
+  membership_id: string | null; invite_id: string | null; credit_months: number | null;
 }
 export interface Payment {
   id: string; business_id: string; paid_on: string; amount: number; status: 'paid' | 'failed' | 'refunded'; created_at: string; deleted_at: string | null;
@@ -83,9 +84,16 @@ export function licenceBadge(l: LicenceRow | undefined): { label: string; tone: 
   }
 }
 
-/** The licence that currently counts for a business: live ones first, then the one ending last. */
-export function latestLicence(list: LicenceRow[], businessId: string): LicenceRow | undefined {
-  return list.filter((l) => l.business_id === businessId && !l.deleted_at)
+/** The licence that currently counts for a business: the owner's. Live ones first, then the one ending last. */
+export function latestLicence(list: LicenceRow[], businessId: string, memberships: Membership[] = []): LicenceRow | undefined {
+  const owners = new Set(memberships.filter((m) => m.business_id === businessId && m.role === 'business_owner').map((m) => m.id));
+  return list.filter((l) => l.business_id === businessId && !l.deleted_at && (!l.membership_id || owners.has(l.membership_id)) && !l.invite_id)
+    .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || b.effective_expiry_date.localeCompare(a.effective_expiry_date))[0];
+}
+
+/** One person's own licence in a business. */
+export function personLicence(list: LicenceRow[], membershipId: string): LicenceRow | undefined {
+  return list.filter((l) => l.membership_id === membershipId && !l.deleted_at)
     .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active') || b.effective_expiry_date.localeCompare(a.effective_expiry_date))[0];
 }
 

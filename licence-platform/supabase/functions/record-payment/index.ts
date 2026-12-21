@@ -53,6 +53,7 @@ Deno.serve(async (req: Request) => {
       p_period_months: num(body.period_months),
       p_method: body.method ? String(body.method) : null,
       p_note: body.note ? String(body.note) : null,
+      p_user_email: body.user_email ? String(body.user_email) : null,
       p_ip: ip, p_request_id: request_id, p_user_agent: ua,
     });
     if (error) {

@@ -5,7 +5,7 @@ import { addDays, daysBetween, fmtDate, fmtMoney, latestLicence, licenceBadge, t
 export function Overview({ d, go }: { d: Data; go: (h: string) => void }) {
   const t = today();
   const bizs = d.businesses.filter((b) => !b.deleted_at);
-  const states = bizs.map((b) => ({ b, l: latestLicence(d.licences, b.id) }));
+  const states = bizs.map((b) => ({ b, l: latestLicence(d.licences, b.id, d.memberships) }));
   const live = states.filter(({ l }) => l && l.state === 'active');
   const trials = live.filter(({ l }) => l!.plan === 'trial').length;
   const expiring = live.filter(({ l }) => daysBetween(t, l!.effective_expiry_date) <= 14).sort((a, b) => a.l!.effective_expiry_date.localeCompare(b.l!.effective_expiry_date));

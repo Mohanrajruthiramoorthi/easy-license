@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BUSINESS_TYPES, Business, EDITIONS, Edition, HOLD_REASONS, HoldTarget, addDays, cmd, errText, normalisePhone, supabase, today } from '../lib';
+import { Data, userName } from './data';
 import { Field, Form, Modal, toast } from '../ui';
 
 export function AddBusinessModal({ onClose, onDone }: { onClose: () => void; onDone: (id: string) => void }) {
@@ -59,20 +60,32 @@ export function EnrolModal({ businessId, isAdmin, onClose, onDone }: { businessI
   );
 }
 
-export function AddLicenceModal({ businessId, onClose, onDone }: { businessId: string; onClose: () => void; onDone: () => void }) {
-  const [f, setF] = useState({ plan: 'paid', start: today(), expiry: addDays(today(), 365) });
+export function AddLicenceModal({ businessId, d, onClose, onDone }: { businessId: string; d: Data; onClose: () => void; onDone: () => void }) {
+  const people = d.memberships.filter((m) => m.business_id === businessId && !m.deleted_at);
+  const invites = d.invites.filter((i) => i.business_id === businessId && !i.claimed_at && !i.deleted_at);
+  const [who, setWho] = useState(people.find((m) => m.role === 'business_owner')?.id ?? people[0]?.id ?? '');
+  const [f, setF] = useState({ plan: 'paid', start: today(), expiry: addDays(today(), 30) });
   const set = (k: string, v: string) => setF((s) => ({ ...s, [k]: v }));
+  const isInvite = invites.some((i) => i.id === who);
+  const isOwner = isInvite ? invites.find((i) => i.id === who)?.role === 'business_owner' : people.find((m) => m.id === who)?.role === 'business_owner';
   return (
     <Modal title="Add licence" onClose={onClose}>
       <Form submitLabel="Add licence" onCancel={onClose} onSubmit={async () => {
+        if (!who) throw new Error('Choose who the licence is for.');
         if (f.expiry < f.start) throw new Error('Expiry date cannot be before the start date.');
-        await cmd('cmd_create_licence', { p_business: businessId, p_plan: f.plan, p_start: f.start, p_expiry: f.expiry });
+        await cmd('cmd_create_licence', { p_membership: isInvite ? null : who, p_invite: isInvite ? who : null, p_plan: isOwner ? f.plan : 'paid', p_start: f.start, p_expiry: f.expiry });
         toast('Licence added'); onDone();
       }}>
-        <Field label="Plan"><select id="lPlan" value={f.plan} onChange={(e) => set('plan', e.target.value)}><option value="paid">Paid</option><option value="trial">Trial</option></select></Field>
+        <Field label="For">
+          <select id="lWho" value={who} onChange={(e) => setWho(e.target.value)}>
+            {people.map((m) => <option key={m.id} value={m.id}>{userName(d, m.user_id)} ({m.role === 'business_owner' ? 'owner' : 'user'})</option>)}
+            {invites.map((i) => <option key={i.id} value={i.id}>{i.name || i.email} (invited, not signed in)</option>)}
+          </select>
+        </Field>
+        <Field label="Plan"><select id="lPlan" value={isOwner ? f.plan : 'paid'} disabled={!isOwner} onChange={(e) => set('plan', e.target.value)}><option value="paid">Paid</option><option value="trial">Trial</option></select></Field>
         <Field label="Start date"><input id="lStart" type="date" value={f.start} onChange={(e) => set('start', e.target.value)} /></Field>
         <Field label="Expiry date"><input id="lExpiry" type="date" value={f.expiry} onChange={(e) => set('expiry', e.target.value)} /></Field>
-        <p className="hint">Days a licence spends on hold are added back to its expiry automatically.</p>
+        <p className="hint">Only an owner can have a trial, and only once. Users need a paid licence. Days a licence spends on hold are added back to its expiry automatically.</p>
       </Form>
     </Modal>
   );

@@ -19,7 +19,7 @@ export function Businesses({ d, go, reload }: { d: Data; go: (h: string) => void
         {rows.length === 0 ? <Empty title={d.businesses.length ? 'No match' : 'No businesses yet'} hint={d.businesses.length ? 'Try a different name.' : 'Add one, or wait for a registration.'} /> : (
           <div className="tablewrap"><table><thead><tr><th>No.</th><th>Business</th><th>Edition</th><th>Owner</th><th>Licence</th><th>Ends</th><th className="right">Users</th><th>Account</th></tr></thead><tbody>
             {rows.map((b) => {
-              const l = latestLicence(d.licences, b.id); const s = licenceBadge(l); const acc = accountState(d, b);
+              const l = latestLicence(d.licences, b.id, d.memberships); const s = licenceBadge(l); const acc = accountState(d, b);
               const owner = d.users.find((u) => u.id === b.owner_id);
               return (
                 <tr key={b.id} className="click" onClick={() => go(`business-${b.id}`)}>
@@ -78,7 +78,7 @@ export function BusinessDetail({ d, id, go, reload }: { d: Data; id: string; go:
   const invites = vis(d.invites.filter((i) => i.business_id === id && !i.claimed_at), show);
   const licences = vis(d.licences.filter((l) => l.business_id === id), show);
   const payments = vis(d.payments.filter((p) => p.business_id === id), show);
-  const l = latestLicence(d.licences, id); const s = licenceBadge(l); const acc = accountState(d, b);
+  const l = latestLicence(d.licences, id, d.memberships); const s = licenceBadge(l); const acc = accountState(d, b);
   const owner = d.users.find((u) => u.id === b.owner_id);
   const bizHold = openHoldsFor(d, 'business', id);
   const done = () => { setModal(''); reload(); };
@@ -181,7 +181,7 @@ export function BusinessDetail({ d, id, go, reload }: { d: Data; id: string; go:
 
       {modal === 'edit' && !b.deleted_at && <EditBusinessModal business={b} staffDefault={d.settings?.max_staff_per_business ?? null} isAdmin onClose={() => setModal('')} onDone={done} />}
       {modal === 'enrol' && <EnrolModal businessId={id} isAdmin onClose={() => setModal('')} onDone={done} />}
-      {modal === 'licence' && <AddLicenceModal businessId={id} onClose={() => setModal('')} onDone={done} />}
+      {modal === 'licence' && <AddLicenceModal businessId={id} d={d} onClose={() => setModal('')} onDone={done} />}
       {act.node}
     </>
   );

@@ -63,6 +63,10 @@ const BLOCK_TEXT: Record<string, string> = {
   membership_held: 'Your access to this business has been put on hold by Licence Desk support.',
   membership_inactive: 'Your access to this business is inactive.',
   not_member: 'You no longer belong to this business.',
+  owner_licence_lapsed: 'Your business owner\'s licence has lapsed, so access is paused. Please contact your business owner.',
+  no_licence: 'You do not have a licence in this business yet. Please ask your business owner to activate it.',
+  licence_pending: 'Your licence has not started yet. Please ask your business owner.',
+  licence_revoked: 'Your licence was revoked. Please contact your business owner.',
 };
 const READ_ONLY_TEXT: Record<string, string> = {
   licence_expired: 'Your licence has expired. You can view your data, but you cannot make changes until it is renewed.',
@@ -102,7 +106,7 @@ function Shell() {
   let body: JSX.Element | null = null;
   if (data) {
     if (!admin) {
-      const l = activeId ? latestLicence(data.licences, activeId) : undefined; const s = licenceBadge(l);
+      const l = activeId ? latestLicence(data.licences, activeId, data.memberships) : undefined; const s = licenceBadge(l);
       const biz = data.businesses.find((b) => b.id === activeId);
       const readOnly = access?.mode === 'read_only';
       if (access?.mode === 'blocked') body = (
